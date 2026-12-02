@@ -560,4 +560,252 @@ mod tests {
         clip.start = 0.0;
         assert_eq!(effective_duration(&clip, None), 0.0);
     }
+
+    fn audio_clip(id: &str, start: f64, duration: f64, rate: f64) -> Clip {
+        Clip {
+            id: id.into(),
+            start,
+            duration,
+            element: Element::Audio { src: "assets/a.wav".into(), offset: 0.0, volume: 1.0, rate },
+            transform: Default::default(),
+            animations: vec![],
+            effects: vec![],
+        }
+    }
+
+    #[test]
+    fn lane_count_is_scene_layer_slots_plus_overlay_tracks() {
+        let mut p = demo();
+        // Two scenes with two layers each, plus one overlay track.
+        assert_eq!(lane_count(&p), 3);
+        p.overlays.clear();
+        assert_eq!(lane_count(&p), 2);
+        p.scenes.clear();
+        assert_eq!(lane_count(&p), 0);
+    }
+
+    #[test]
+    fn move_clip_to_lane_rejects_out_of_range_lane_and_unknown_clip() {
+        let mut p = demo();
+        let before = p.to_json();
+        let err = move_clip_to_lane(&mut p, "wm-text", 3, 1.0).unwrap_err();
+        assert!(err.to_string().contains("lane 3 out of range"), "{err}");
+        let err = move_clip_to_lane(&mut p, "nope", 0, 1.0).unwrap_err();
+        assert!(err.to_string().contains("not found"), "{err}");
+        // A refused move must leave the document untouched.
+        assert_eq!(p.to_json(), before);
+    }
+
+    #[test]
+    fn move_clip_to_lane_clamps_into_the_scene_and_at_zero() {
+        let mut p = demo();
+        // abs 100 is past every scene: the last scene (scene-media, abs 3.0,
+        // duration 4.0) takes it, clamped 0.1s inside its end.
+        move_clip_to_lane(&mut p, "wm-text", 0, 100.0).unwrap();
+        let clip = find_clip(&p, "wm-text").unwrap();
+        assert!((clip.start - 3.9).abs() < 1e-9, "start {}", clip.start);
+        // The move gave scene-media a third layer, so the overlay track is
+        // now lane 3. A negative time is clamped to 0.
+        move_clip_to_lane(&mut p, "wm-text", 3, -4.0).unwrap();
+        assert_eq!(p.overlays[0].clips.last().unwrap().id, "wm-text");
+        assert_eq!(find_clip(&p, "wm-text").unwrap().start, 0.0);
+    }
+
+    #[test]
+    fn move_clip_to_lane_pads_the_missing_slots_below_the_target() {
+        let mut p = demo();
+        // Empty scene-intro so lane 1 has no slot 0 beneath it there.
+        remove_clip(&mut p, "intro-title");
+        remove_clip(&mut p, "intro-bg");
+        move_clip_to_lane(&mut p, "wm-text", 1, 1.0).unwrap();
+        let ids: Vec<&str> = p.scenes[0].layers.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["wm-text-slotpad-0", "wm-text"]);
+        // The pad is invisible filler, not content.
+        assert_eq!(p.scenes[0].layers[0].transform.opacity, 0.0);
+        assert!((p.scenes[0].layers[1].start - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ripple_delete_unknown_clip_errors() {
+        let mut p = demo();
+        let err = ripple_delete(&mut p, "nope").unwrap_err();
+        assert!(err.to_string().contains("no clip"), "{err}");
+    }
+
+    #[test]
+    fn ripple_delete_of_an_open_ended_scene_clip_shrinks_to_remaining_content() {
+        let mut p = demo();
+        // intro-bg has duration 0 ("until the scene ends"), start 0: it spans
+        // the whole 3.0s scene, but intro-title still ends at 2.8.
+        ripple_delete(&mut p, "intro-bg").unwrap();
+        assert!((p.scenes[0].duration - 2.8).abs() < 1e-9, "{}", p.scenes[0].duration);
+        assert!(find_clip(&p, "intro-bg").is_none());
+        assert!(p.validate().is_ok());
+    }
+
+    #[test]
+    fn detach_audio_refuses_non_video_and_unknown_clips() {
+        let mut p = demo();
+        assert!(detach_audio(&mut p, "intro-title").is_none());
+        assert!(detach_audio(&mut p, "nope").is_none());
+        assert!(p.overlays.iter().all(|t| t.id != "detached-audio"));
+    }
+
+    #[test]
+    fn detach_audio_of_an_overlay_clip_keeps_its_absolute_start() {
+        let mut p = demo();
+        p.overlays[0].clips.push(Clip {
+            id: "ov-video".into(),
+            start: 1.5,
+            duration: 2.0,
+            element: Element::Video { src: "assets/ball.mp4".into(), offset: 0.5, volume: 0.8, rate: 1.0 },
+            transform: Default::default(),
+            animations: vec![],
+            effects: vec![],
+        });
+        let id = detach_audio(&mut p, "ov-video").unwrap();
+        let audio = find_clip(&p, &id).unwrap();
+        assert_eq!(audio.start, 1.5);
+        match &audio.element {
+            Element::Audio { offset, volume, .. } => {
+                assert_eq!(*offset, 0.5);
+                assert_eq!(*volume, 0.8);
+            }
+            _ => panic!("expected an audio clip"),
+        }
+        // A second detach reuses the existing track instead of adding another.
+        let before = p.overlays.len();
+        detach_audio(&mut p, "media-ball").unwrap();
+        assert_eq!(p.overlays.len(), before);
+        assert_eq!(p.overlays.iter().filter(|t| t.id == "detached-audio").count(), 1);
+        assert!(p.validate().is_ok());
+    }
+
+    #[test]
+    fn save_as_def_rejects_empty_name_and_unmatched_selection() {
+        let mut p = demo();
+        let err = save_as_def(&mut p, &["intro-bg".into()], "").unwrap_err();
+        assert!(err.to_string().contains("must not be empty"), "{err}");
+        let err = save_as_def(&mut p, &["nope".into()], "t").unwrap_err();
+        assert!(err.to_string().contains("no clips selected"), "{err}");
+        let err = save_as_def(&mut p, &[], "t").unwrap_err();
+        assert!(err.to_string().contains("no clips selected"), "{err}");
+        assert!(!p.defs.contains_key("t"));
+    }
+
+    #[test]
+    fn remove_silence_rejects_unknown_non_media_and_rate_changed_clips() {
+        let mut p = demo();
+        let err = remove_silence(&mut p, "nope", &[(0.0, 1.0)]).unwrap_err();
+        assert!(err.to_string().contains("no clip"), "{err}");
+        let err = remove_silence(&mut p, "intro-title", &[(0.0, 1.0)]).unwrap_err();
+        assert!(err.to_string().contains("not video/audio"), "{err}");
+        p.overlays[0].clips.push(audio_clip("fast", 0.0, 4.0, 2.0));
+        let err = remove_silence(&mut p, "fast", &[(0.0, 1.0)]).unwrap_err();
+        assert!(err.to_string().contains("rate 1.0"), "{err}");
+    }
+
+    #[test]
+    fn remove_silence_on_an_overlay_clip_ripples_the_track() {
+        let mut p = demo();
+        p.overlays[0].clips.clear();
+        p.overlays[0].clips.push(audio_clip("voice", 0.0, 6.0, 1.0));
+        p.overlays[0].clips.push(audio_clip("after", 6.0, 1.0, 1.0));
+        let n = remove_silence(&mut p, "voice", &[(1.0, 2.0)]).unwrap();
+        assert_eq!(n, 1);
+        // 1s gone from "voice" and everything later on the track shifts left.
+        assert_eq!(find_clip(&p, "voice").unwrap().duration, 1.0);
+        assert_eq!(find_clip(&p, "voice-2-2").unwrap().duration, 4.0);
+        assert_eq!(find_clip(&p, "voice-2-2").unwrap().start, 1.0);
+        assert_eq!(find_clip(&p, "after").unwrap().start, 5.0);
+        assert!(p.validate().is_ok());
+    }
+
+    #[test]
+    fn remove_silence_handles_several_ranges_and_skips_clip_edges() {
+        let mut p = demo();
+        p.overlays[0].clips.clear();
+        p.overlays[0].clips.push(audio_clip("voice", 0.0, 10.0, 1.0));
+        // Unsorted input; (0.0, 0.5) sits on the clip's first edge, which
+        // split_clip refuses, so it is skipped rather than aborting the batch.
+        let n = remove_silence(&mut p, "voice", &[(6.0, 7.0), (0.0, 0.5), (2.0, 3.0)]).unwrap();
+        assert_eq!(n, 2);
+        let total: f64 = p.overlays[0].clips.iter().map(|c| c.duration).sum();
+        assert!((total - 8.0).abs() < 1e-9, "total {total}");
+        assert!(p.validate().is_ok());
+    }
+
+    #[test]
+    fn split_clip_of_an_open_ended_clip_uses_the_scene_remainder() {
+        let mut p = demo();
+        // intro-bg: duration 0, start 0, scene 3.0s.
+        let new_id = split_clip(&mut p, "intro-bg", 1.0).unwrap();
+        assert!((find_clip(&p, "intro-bg").unwrap().duration - 1.0).abs() < 1e-9);
+        let right = find_clip(&p, &new_id).unwrap();
+        assert!((right.start - 1.0).abs() < 1e-9);
+        assert!((right.duration - 2.0).abs() < 1e-9);
+        // Ids do not collide when splitting repeatedly.
+        let again = split_clip(&mut p, "intro-bg-2", 2.0).unwrap();
+        assert_eq!(new_id, "intro-bg-2");
+        assert_eq!(again, "intro-bg-2-2");
+    }
+
+    #[test]
+    fn split_clip_divides_keyframe_animations_at_the_cut() {
+        let mut p = demo();
+        let kf = |t: f64, value: f64| Keyframe { t, value, easing: Easing::Linear };
+        if let Some(c) = find_clip_mut(&mut p, "media-ball") {
+            c.animations.push(Anim {
+                property: AnimProperty::Y,
+                from: 0.0, to: 0.0, start: 0.0, end: 0.0,
+                easing: Easing::Linear,
+                keyframes: vec![kf(0.0, 10.0), kf(1.0, 20.0), kf(1.5, 30.0), kf(2.0, 40.0)],
+            });
+            // A keyframed anim with too few points on one side is dropped there.
+            c.animations.push(Anim {
+                property: AnimProperty::X,
+                from: 0.0, to: 0.0, start: 0.0, end: 0.0,
+                easing: Easing::Linear,
+                keyframes: vec![kf(0.0, 1.0), kf(2.0, 2.0)],
+            });
+        }
+        // media-ball: start 0 in scene-media (abs 3.0) -> a cut at abs 4.0 is
+        // rel 1.0 exactly, on the second keyframe, which both halves keep.
+        let new_id = split_clip(&mut p, "media-ball", 4.0).unwrap();
+        let left = find_clip(&p, "media-ball").unwrap();
+        let right = find_clip(&p, &new_id).unwrap();
+        let keyed = |c: &Clip| -> Vec<Keyframe> {
+            c.animations.iter().find(|a| !a.keyframes.is_empty()).map(|a| a.keyframes.clone()).unwrap_or_default()
+        };
+        let left_y: Vec<f64> = keyed(left).iter().map(|k| k.t).collect();
+        assert_eq!(left_y, [0.0, 1.0]);
+        let right_y: Vec<(f64, f64)> = keyed(right).iter().map(|k| (k.t, k.value)).collect();
+        assert_eq!(right_y, [(0.0, 20.0), (0.5, 30.0), (1.0, 40.0)]);
+        // The two-point X anim has only (0.0) left of the cut and (2.0) right:
+        // neither side keeps two points, so both halves drop it.
+        assert!(left.animations.iter().all(|a| a.property != AnimProperty::X));
+        assert!(right.animations.iter().all(|a| a.property != AnimProperty::X));
+    }
+
+    #[test]
+    fn split_clip_drops_tweens_that_lie_wholly_on_the_other_side() {
+        let mut p = demo();
+        let tween = |start: f64, end: f64| Anim {
+            property: AnimProperty::Opacity,
+            from: 0.0, to: 1.0, start, end,
+            easing: Easing::Linear,
+            keyframes: vec![],
+        };
+        if let Some(c) = find_clip_mut(&mut p, "media-ball") {
+            // media-ball: 4s long, scene-media at abs 3.0 -> cut at rel 2.0.
+            c.animations = vec![tween(0.0, 1.0), tween(3.0, 4.0)];
+        }
+        let new_id = split_clip(&mut p, "media-ball", 5.0).unwrap();
+        let left = find_clip(&p, "media-ball").unwrap();
+        let right = find_clip(&p, &new_id).unwrap();
+        assert_eq!(left.animations.len(), 1);
+        assert_eq!(left.animations[0].end, 1.0);
+        assert_eq!(right.animations.len(), 1);
+        assert_eq!((right.animations[0].start, right.animations[0].end), (1.0, 2.0));
+    }
 }
