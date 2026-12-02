@@ -44,8 +44,8 @@ flatpak run org.tunaos.dualcut
 Enable full diagnostic tracing for GTK4 and GStreamer:
 
 ```bash
-# Capture user journal logs
-journalctl --user -e -u org.tunaos.dualcut
+# Capture user journal logs (app started from GNOME Shell)
+journalctl --user -e -t org.tunaos.dualcut.desktop
 
 # Verbose GStreamer debug output for GES and playback
 GST_DEBUG=3,ges:5 flatpak run org.tunaos.dualcut
