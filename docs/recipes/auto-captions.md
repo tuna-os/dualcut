@@ -33,7 +33,10 @@ whisper-cli -m ggml-base.en.bin -f /tmp/voice.wav --output-json /tmp/voice.json
 import json, urllib.request
 
 segs = json.load(open("/tmp/voice.json"))["transcription"]
-project = json.load(urllib.request.urlopen("http://localhost:7357/project"))
+# Run in the project folder: the app writes this token at start (mode 0600).
+auth = {"Authorization": "Bearer " + open(".dualcut-cache/api-token").read().strip()}
+project = json.load(urllib.request.urlopen(
+    urllib.request.Request("http://localhost:7357/project", headers=auth)))
 
 track = next((t for t in project["overlays"] if t["id"] == "subtitles"), None)
 if track is None:
@@ -58,7 +61,7 @@ for i, seg in enumerate(segs):
 req = urllib.request.Request(
     "http://localhost:7357/project",
     data=json.dumps(project).encode(),
-    headers={"Content-Type": "application/json"},
+    headers={"Content-Type": "application/json", **auth},
     method="POST",
 )
 urllib.request.urlopen(req)
