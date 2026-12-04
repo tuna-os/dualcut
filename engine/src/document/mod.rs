@@ -463,6 +463,123 @@ mod tests {
         assert!(p.validate().is_err());
     }
 
+    fn test_clip(id: &str) -> Clip {
+        Clip {
+            id: id.into(), start: 0.0, duration: 1.0, element: Element::Test {},
+            transform: Default::default(), animations: vec![], effects: vec![],
+        }
+    }
+
+    fn ref_clip(id: &str, def: &str) -> Clip {
+        Clip {
+            element: Element::CompRef { r#ref: def.into(), args: Default::default() },
+            ..test_clip(id)
+        }
+    }
+
+    /// The demo project plus defs `d000`..: each holds `refs` references to
+    /// the next one, and the last holds one ordinary clip.
+    fn nested(levels: usize, refs: usize) -> Project {
+        let mut p = demo();
+        for level in 0..levels {
+            let layers = if level + 1 == levels {
+                vec![test_clip("leaf")]
+            } else {
+                let next = format!("d{:03}", level + 1);
+                (0..refs).map(|i| ref_clip(&format!("r{i}"), &next)).collect()
+            };
+            p.defs.insert(format!("d{level:03}"), CompDef { params: vec![], layers });
+        }
+        p
+    }
+
+    /// Cost rows for nested defs: what a project file may ask validation
+    /// to do, and how long validation may take to answer.
+    ///
+    /// With two references per level, the paths through the defs double
+    /// with each level. A check that walks every path needs seconds for 20
+    /// levels and never ends for 40. Each def must be read once.
+    #[test]
+    fn nested_defs_cost_stays_in_proportion_to_the_project() {
+        let budget = std::time::Duration::from_millis(500);
+        // (levels, references per level, valid?)
+        let rows = [
+            (20, 2, true),
+            (MAX_DEF_DEPTH, 2, true),
+            (MAX_DEF_DEPTH, 1, true),
+            (MAX_DEF_DEPTH + 1, 1, false),
+            (5000, 1, false),
+        ];
+        for (levels, refs, valid) in rows {
+            let p = nested(levels, refs);
+            let started = std::time::Instant::now();
+            let result = p.validate();
+            let took = started.elapsed();
+            assert!(took < budget, "{levels} levels x {refs} references took {took:?}");
+            match result {
+                Ok(()) => assert!(valid, "{levels} levels x {refs} references must fail"),
+                Err(e) => {
+                    assert!(!valid, "{levels} levels x {refs} references must open: {e}");
+                    let wanted = format!("{levels} levels deep, at most {MAX_DEF_DEPTH}");
+                    assert!(e.to_string().contains(&wanted), "unexpected message: {e}");
+                }
+            }
+        }
+    }
+
+    /// Defs that nobody uses cost nothing to compile. A `compref` clip in a
+    /// scene or an overlay track costs every clip that it expands to.
+    #[test]
+    fn validation_bounds_the_clips_that_comprefs_expand_to() {
+        // The demo project uses a def of its own; drop those clips so that
+        // the count below is exact.
+        let mut p = demo();
+        let is_ref = |c: &Clip| matches!(c.element, Element::CompRef { .. });
+        p.scenes.iter_mut().for_each(|scene| scene.layers.retain(|c| !is_ref(c)));
+        p.overlays.iter_mut().for_each(|track| track.clips.retain(|c| !is_ref(c)));
+        // One use of `wide` expands to 100 references and 100 x 99 clips.
+        let leaves = (0..99).map(|i| test_clip(&format!("l{i}"))).collect();
+        p.defs.insert("leaf".into(), CompDef { params: vec![], layers: leaves });
+        let wide = (0..100).map(|i| ref_clip(&format!("w{i}"), "leaf")).collect();
+        p.defs.insert("wide".into(), CompDef { params: vec![], layers: wide });
+        let per_use = 100 + 100 * 99;
+        let fits = MAX_EXPANDED_CLIPS / per_use;
+        assert_eq!(fits * per_use, MAX_EXPANDED_CLIPS, "the uses must reach the limit exactly");
+        for i in 0..fits {
+            p.scenes[0].layers.push(ref_clip(&format!("use-{i}"), "wide"));
+        }
+        assert!(p.validate().is_ok(), "{fits} uses reach the limit and still open");
+        // One clip more, from a use in an overlay track, passes the limit.
+        p.defs.insert("single".into(), CompDef { params: vec![], layers: vec![test_clip("one")] });
+        p.overlays[0].clips.push(ref_clip("use-over", "single"));
+        let err = p.validate().expect_err("one clip past the limit must fail").to_string();
+        assert!(err.contains("more than 100000 clips"), "unexpected message: {err}");
+
+        // 32 levels of two references are 2^32 clips for one use.
+        let mut p = nested(MAX_DEF_DEPTH, 2);
+        p.scenes[0].layers.push(ref_clip("use", "d000"));
+        assert!(p.validate().is_err(), "one use of a doubling def must fail");
+        assert!(Project::from_json(&p.to_json()).is_err(), "from_json must refuse it too");
+    }
+
+    /// A def that two defs share is not a cycle, and a cycle behind a
+    /// shared def is still found and named.
+    #[test]
+    fn shared_defs_are_not_cycles() {
+        let mut p = demo();
+        for (name, targets) in [("a", vec!["b", "c"]), ("b", vec!["d"]), ("c", vec!["d"])] {
+            let layers = targets.iter().map(|t| ref_clip(&format!("to-{t}"), t)).collect();
+            p.defs.insert(name.into(), CompDef { params: vec![], layers });
+        }
+        p.defs.insert("d".into(), CompDef { params: vec![], layers: vec![test_clip("leaf")] });
+        assert!(p.validate().is_ok(), "a -> b -> d and a -> c -> d share d");
+
+        p.defs.get_mut("d").unwrap().layers.push(ref_clip("back", "c"));
+        let err = p.validate().expect_err("d -> c -> d is a cycle").to_string();
+        assert!(err.starts_with("def cycle: a -> "), "unexpected message: {err}");
+        assert!(err.contains("c -> d") || err.contains("d -> c"), "unexpected message: {err}");
+    }
+
     #[test]
     fn effects_and_volume_anim_validate() {
         let mut p = demo();
