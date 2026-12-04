@@ -3,3 +3,11 @@
 # a failure. Functions already over it carry a baseline allow (#273); delete
 # the allow in the PR that splits the function.
 too-many-lines-threshold = 150
+
+# Text from outside (file names, project-file ids, error text) must not be read
+# as Pango markup. These constructors read it as markup by default; use
+# `plain_toast` / `plain_banner` in src/bin/preview/main.rs, which turn it off.
+disallowed-methods = [
+    { path = "libadwaita::Toast::new", reason = "reads its title as Pango markup; use plain_toast()" },
+    { path = "libadwaita::Banner::new", reason = "reads its title as Pango markup; use plain_banner()" },
+]
