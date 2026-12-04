@@ -715,15 +715,19 @@ mod tests {
     fn memory_store_failed_save_returns_500_and_keeps_serving() {
         let port = 18402;
         let path = spawn_memory_server(port);
+        // Removing the directory also removes the token file, so read it first.
+        let headers =
+            format!("Host: 127.0.0.1\r\nAuthorization: Bearer {}\r\n", token_for(port));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 
         let mut edited = test_project();
         edited.meta.title = "unsaved".into();
-        let (status, body) = http(port, "POST", "/project", &edited.to_json());
+        let (status, body) =
+            http_with_headers(port, "POST", "/project", &headers, &edited.to_json());
         assert_eq!(status, 500, "response body: {body}");
         assert!(body.contains(r#""error":"#));
 
-        let (status, body) = http(port, "GET", "/status", "");
+        let (status, body) = http_with_headers(port, "GET", "/status", &headers, "");
         assert_eq!(status, 200, "server should keep answering: {body}");
         assert!(body.contains(r#""project":"api-test""#), "held project must not change: {body}");
     }
