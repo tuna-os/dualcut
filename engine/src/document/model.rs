@@ -92,6 +92,23 @@ pub struct LaneMeta {
 /// default limit).
 pub const MAX_SIDE: u32 = 8192;
 
+/// Deepest nesting of definitions: a definition with no `compref` clip is
+/// one level, and each reference to another definition adds one.
+///
+/// Compiling a project recurses once per level, so the depth needs a
+/// limit. The built-in templates use one level.
+pub const MAX_DEF_DEPTH: usize = 32;
+
+/// Most clips that the `compref` clips of a project may expand to, counted
+/// over all scenes and overlay tracks (clips inside a definition count each
+/// time the definition is used).
+///
+/// Two references per level double the clip count with each level, so a
+/// project file of a few kilobytes can ask for millions of clips. The limit
+/// keeps the expansion in proportion to what a hand-written project of
+/// ordinary size holds.
+pub const MAX_EXPANDED_CLIPS: usize = 100_000;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Meta {
     pub title: String,

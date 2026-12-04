@@ -1,7 +1,10 @@
 //! Project and clip invariant validation.
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
-use super::{AnimProperty, Clip, CompDef, Effect, Element, Project, MAX_SIDE};
+use super::{
+    AnimProperty, Clip, CompDef, Effect, Element, Project, MAX_DEF_DEPTH, MAX_EXPANDED_CLIPS,
+    MAX_SIDE,
+};
 impl Project {
     pub fn validate(&self) -> Result<()> {
         if self.meta.width <= 0 || self.meta.height <= 0 || self.meta.fps <= 0 {
@@ -46,25 +49,99 @@ impl Project {
                 clip.validate(&self.defs)?;
             }
         }
-        // Defs may nest, but reference cycles would expand forever.
-        for start in self.defs.keys() {
-            let mut stack = vec![(start.clone(), vec![start.clone()])];
-            while let Some((name, path)) = stack.pop() {
-                let Some(def) = self.defs.get(&name) else { continue };
-                for clip in &def.layers {
-                    if let Element::CompRef { r#ref, .. } = &clip.element {
-                        if path.contains(r#ref) {
-                            bail!("def cycle: {} -> {:?}", path.join(" -> "), r#ref);
-                        }
-                        let mut next = path.clone();
-                        next.push(r#ref.clone());
-                        stack.push((r#ref.clone(), next));
-                    }
-                }
+        // Defs may nest, but reference cycles would expand forever, and
+        // deep or wide nesting expands to more clips than a machine holds.
+        let costs = def_costs(&self.defs)?;
+        if let Some((name, cost)) = costs.iter().find(|(_, c)| c.depth > MAX_DEF_DEPTH) {
+            bail!("def {name:?}: defs nest {} levels deep, at most {MAX_DEF_DEPTH}", cost.depth);
+        }
+        let top_level = self
+            .scenes
+            .iter()
+            .flat_map(|scene| &scene.layers)
+            .chain(self.overlays.iter().flat_map(|track| &track.clips));
+        let mut expanded = 0usize;
+        for clip in top_level {
+            if let Element::CompRef { r#ref, .. } = &clip.element {
+                let clips = costs.get(r#ref.as_str()).map_or(0, |c| c.clips);
+                expanded = expanded.saturating_add(clips);
             }
+        }
+        if expanded > MAX_EXPANDED_CLIPS {
+            bail!("compref clips expand to more than {MAX_EXPANDED_CLIPS} clips");
         }
         Ok(())
     }
+}
+
+/// What one use of a def costs to compile.
+#[derive(Clone, Copy)]
+struct DefCost {
+    /// Clips that one use expands to; clips of nested defs count each time
+    /// their def is used. Saturates instead of wrapping.
+    clips: usize,
+    /// Levels of nesting: 1 for a def that holds no `compref`.
+    depth: usize,
+}
+
+/// The cost of every def, or the error for a reference cycle.
+///
+/// A depth-first search that reads each def once: a def whose cost is known
+/// is not walked again, however many defs refer to it. Walking every path
+/// instead doubles the work with each level when a def holds two references.
+/// The search keeps its own stack, so a long chain of defs cannot overflow
+/// the call stack.
+fn def_costs(defs: &BTreeMap<String, CompDef>) -> Result<BTreeMap<&str, DefCost>> {
+    // `None` marks a def on the current path; `Some` holds a finished cost.
+    let mut seen: BTreeMap<&str, Option<DefCost>> = BTreeMap::new();
+    for start in defs.keys() {
+        if seen.contains_key(start.as_str()) {
+            continue;
+        }
+        seen.insert(start, None);
+        // The path from `start`, with the layer to look at next in each def.
+        let mut path: Vec<(&str, usize)> = vec![(start, 0)];
+        while let Some(&(name, from)) = path.last() {
+            let layers = &defs[name].layers;
+            // The next reference to a def with no cost yet. Clip::validate
+            // refuses a reference to a def that does not exist, so pass
+            // over one here and leave that error to it.
+            let mut rest = layers[from..].iter().enumerate();
+            let unread = rest.find_map(|(i, clip)| match &clip.element {
+                Element::CompRef { r#ref, .. }
+                    if defs.contains_key(r#ref)
+                        && !matches!(seen.get(r#ref.as_str()), Some(Some(_))) =>
+                {
+                    Some((from + i, r#ref.as_str()))
+                }
+                _ => None,
+            });
+            if let Some((at, target)) = unread {
+                if seen.contains_key(target) {
+                    let names: Vec<&str> = path.iter().map(|(n, _)| *n).collect();
+                    bail!("def cycle: {} -> {:?}", names.join(" -> "), target);
+                }
+                path.last_mut().expect("path is not empty").1 = at + 1;
+                seen.insert(target, None);
+                path.push((target, 0));
+                continue;
+            }
+            // Every def this one refers to has a cost now.
+            let mut cost = DefCost { clips: 0, depth: 1 };
+            for clip in layers {
+                cost.clips = cost.clips.saturating_add(1);
+                if let Element::CompRef { r#ref, .. } = &clip.element
+                    && let Some(Some(inner)) = seen.get(r#ref.as_str())
+                {
+                    cost.clips = cost.clips.saturating_add(inner.clips);
+                    cost.depth = cost.depth.max(inner.depth + 1);
+                }
+            }
+            seen.insert(name, Some(cost));
+            path.pop();
+        }
+    }
+    Ok(seen.into_iter().filter_map(|(name, cost)| Some((name, cost?))).collect())
 }
 
 impl Clip {
