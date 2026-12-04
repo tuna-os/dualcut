@@ -169,6 +169,25 @@ pub(crate) struct Editor {
     pub(crate) pending_proxies: RefCell<std::collections::HashSet<String>>,
 }
 
+/// Toast that shows `message` as plain text. `adw::Toast::new` reads its
+/// title as Pango markup, so text from a project file (clip ids, media paths)
+/// could add a link or, with a lone `&`, blank the toast. Clippy bans the
+/// plain constructor (`engine/clippy.toml`); build toasts here.
+#[allow(clippy::disallowed_methods)]
+fn plain_toast(message: &str) -> adw::Toast {
+    let toast = adw::Toast::new(message);
+    toast.set_use_markup(false);
+    toast
+}
+
+/// Banner that shows `title` as plain text (see [`plain_toast`]).
+#[allow(clippy::disallowed_methods)]
+fn plain_banner(title: &str) -> adw::Banner {
+    let banner = adw::Banner::new(title);
+    banner.set_use_markup(false);
+    banner
+}
+
 impl Editor {
     pub(crate) fn base_dir(&self) -> PathBuf {
         self.state
@@ -293,7 +312,7 @@ impl Editor {
     fn toast_undo(self: &Rc<Self>, message: &str) {
         let ui = self.ui.borrow();
         let Some(ui) = ui.as_ref() else { return };
-        let toast = adw::Toast::new(message);
+        let toast = plain_toast(message);
         toast.set_button_label(Some("Undo"));
         toast.set_timeout(5);
         let this = self.clone();
@@ -305,7 +324,7 @@ impl Editor {
     pub(crate) fn toast(&self, message: &str) {
         let ui = self.ui.borrow();
         let Some(ui) = ui.as_ref() else { return };
-        let toast = adw::Toast::new(message);
+        let toast = plain_toast(message);
         toast.set_timeout(5);
         ui.toasts.add_toast(toast);
     }
@@ -1775,9 +1794,7 @@ fn build_ui(app: &adw::Application) -> Result<()> {
     vpaned.set_shrink_start_child(false);
     vpaned.set_shrink_end_child(false);
     vpaned.set_position(520);
-    let skill_banner = adw::Banner::new(
-        "A newer dualcut agent skill is bundled with this app version",
-    );
+    let skill_banner = plain_banner("A newer dualcut agent skill is bundled with this app version");
     skill_banner.set_button_label(Some("Update"));
     if let Some(target_root) = skill_update_available() {
         skill_banner.set_revealed(true);
