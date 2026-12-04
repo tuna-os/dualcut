@@ -44,16 +44,22 @@ fn main() -> Result<()> {
 
     let server =
         Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("binding server: {e}"))?;
-    println!("dualcut engine API on http://127.0.0.1:{port} (project: {})", path.display());
+    let token = dualcut_engine::api::generate_token()?;
+    let token_file = dualcut_engine::api::write_token_file(&path, &token)?;
+    println!(
+        "dualcut engine API on http://127.0.0.1:{port} (project: {}; token in {})",
+        path.display(),
+        token_file.display()
+    );
 
-    serve_api(&server, &store, |store, method, url, body| {
+    serve_api(&server, &store, &token, |store, method, url, body| {
         if (method, url) != (&Method::Post, "/render") {
             return None;
         }
         let (out, profile) = match render_request(body) {
             Ok(req) => req,
             Err(e) => {
-                return Some(json_response(400, format!(r#"{{"error":{:?}}}"#, e.to_string())))
+                return Some(json_response(400, format!(r#"{{"error":{:?}}}"#, e.to_string())));
             }
         };
         let rendered = store

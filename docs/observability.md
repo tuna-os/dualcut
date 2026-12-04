@@ -68,7 +68,7 @@ Common `GST_DEBUG` levels: 0=none, 1=error, 2=warning, 3=fixme, 4=info, 5=debug,
 ### HTTP Agent API Diagnostics
 
 While the API server runs (default port 7357):
-- At start, the server writes one line to standard output: `agent API on http://127.0.0.1:<port> (project: <path>)` from the app, or `dualcut engine API on …` from `serve`. The server does not log requests. An error goes back to the client in the `error` field of the response.
+- At start, the server writes one line to standard output: `agent API on http://127.0.0.1:<port> (project: <path>; token in <path>)` from the app, or `dualcut engine API on …` from `serve`. The server does not log requests. An error goes back to the client in the `error` field of the response.
 - If the app cannot use the port, it writes `agent API not available: …` to standard error.
 - Health check endpoint: `GET /status` verifies server responsiveness
 - Project API: `GET /project` validates document structure
@@ -81,7 +81,7 @@ While the API server runs (default port 7357):
 | **Flatpak Launch** | GTK window initialization | `flatpak run org.tunaos.dualcut` opens a window with a new project. **About Dualcut** in the main menu shows the version. |
 | **GStreamer Pipeline** | GES element availability | `gst-inspect-1.0 ges` |
 | **Rendering** | Encoder plugins (H.264, AAC, VP8) | `gst-inspect-1.0 x264enc` `gst-inspect-1.0 avenc_aac` `gst-inspect-1.0 vp8enc` |
-| **HTTP API** | Local server response | `curl http://localhost:7357/status` (while serving) |
+| **HTTP API** | Local server response | `curl -H "Authorization: Bearer $(cat .dualcut-cache/api-token)" http://localhost:7357/status` (while serving, from the project folder) |
 | **Project Validation** | JSON syntax only. The app and `serve` validate the full document when they load it. | `python3 -c "import json; json.load(open('project.json'))"` |
 
 The `gst-inspect-1.0` commands examine the GStreamer on the host. Source builds

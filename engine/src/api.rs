@@ -85,6 +85,69 @@ pub fn refuse_cross_site(request: &tiny_http::Request) -> Option<JsonResponse> {
         .map(|why| json_response(403, serde_json::json!({ "error": why }).to_string()))
 }
 
+/// Name of the file, inside the project's `.dualcut-cache` folder, that
+/// holds the bearer token for the running server.
+pub const TOKEN_FILE: &str = "api-token";
+
+/// A fresh random token (64 hex characters from the OS random source).
+pub fn generate_token() -> Result<String> {
+    use std::io::Read;
+    let mut raw = [0u8; 32];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut raw))
+        .context("reading random bytes for the API token")?;
+    Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Write `token` to `<project dir>/.dualcut-cache/api-token`, readable by
+/// the owner only (mode 0600). A stale file from an earlier run is
+/// removed first so the new file never inherits looser permissions.
+pub fn write_token_file(project_path: &Path, token: &str) -> Result<PathBuf> {
+    let dir = project_path.parent().unwrap_or_else(|| Path::new(".")).join(".dualcut-cache");
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    let file = dir.join(TOKEN_FILE);
+    let _ = std::fs::remove_file(&file);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    use std::io::Write;
+    opts.open(&file)
+        .and_then(|mut f| f.write_all(token.as_bytes()))
+        .with_context(|| format!("writing {}", file.display()))?;
+    Ok(file)
+}
+
+/// Compare without stopping at the first differing byte.
+fn tokens_equal(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Why a request is refused for its `Authorization` header, or `None`
+/// when it carries `Bearer <token>`.
+pub fn authorization_refusal(header: Option<&str>, token: &str) -> Option<&'static str> {
+    let sent = header.and_then(|h| h.strip_prefix("Bearer "));
+    match sent {
+        Some(t) if tokens_equal(t.trim(), token) => None,
+        _ => Some(
+            "missing or wrong API token: send `Authorization: Bearer <contents of .dualcut-cache/api-token>`",
+        ),
+    }
+}
+
+/// The 401 for a request without the right token, or `None` to carry on.
+pub fn refuse_unauthorized(request: &tiny_http::Request, token: &str) -> Option<JsonResponse> {
+    let header =
+        request.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.as_str());
+    authorization_refusal(header, token).map(|why| {
+        json_response(401, serde_json::json!({ "error": why }).to_string())
+            .with_header(Header::from_bytes("WWW-Authenticate", "Bearer").unwrap())
+    })
+}
+
 /// Where a server keeps the project between requests. The shared routes
 /// in [`serve_api`] see the project only through this seam, so both
 /// servers answer them the same way.
@@ -146,16 +209,22 @@ impl ProjectStore for MemoryStore {
 }
 
 /// Answer requests on `server` until it closes. Each request is first
-/// checked by [`refuse_cross_site`], then offered to `extra` (the routes
+/// checked by [`refuse_cross_site`] and [`refuse_unauthorized`] (the
+/// bearer `token`), then offered to `extra` (the routes
 /// only one server has), then to the routes both servers share:
 /// `GET/POST /project`, `POST /script`, `GET /status` and the `404`.
 pub fn serve_api<S: ProjectStore>(
     server: &Server,
     store: &S,
+    token: &str,
     extra: impl Fn(&S, &Method, &str, &str) -> Option<JsonResponse>,
 ) {
     for mut request in server.incoming_requests() {
         if let Some(refusal) = refuse_cross_site(&request) {
+            let _ = request.respond(refusal);
+            continue;
+        }
+        if let Some(refusal) = refuse_unauthorized(&request, token) {
             let _ = request.respond(refusal);
             continue;
         }
@@ -195,10 +264,9 @@ fn shared_route(store: &dyn ProjectStore, method: &Method, url: &str, body: &str
             }
         }
         #[cfg(not(feature = "scripting"))]
-        (Method::Post, "/script") => json_response(
-            501,
-            r#"{"error":"engine built without the scripting feature"}"#.into(),
-        ),
+        (Method::Post, "/script") => {
+            json_response(501, r#"{"error":"engine built without the scripting feature"}"#.into())
+        }
         (Method::Get, "/status") => match store.load() {
             Ok(p) => json_response(
                 200,
@@ -279,11 +347,17 @@ pub fn apply_op(
 pub fn serve_file_api(path: PathBuf, port: u16) -> Result<()> {
     let server = Server::http(("127.0.0.1", port))
         .map_err(|e| anyhow::anyhow!("binding 127.0.0.1:{port}: {e}"))?;
-    println!("agent API on http://127.0.0.1:{port} (project: {})", path.display());
+    let token = generate_token()?;
+    let token_file = write_token_file(&path, &token)?;
+    println!(
+        "agent API on http://127.0.0.1:{port} (project: {}; token in {})",
+        path.display(),
+        token_file.display()
+    );
     let base_dir = path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
     let store = FileStore { path };
 
-    serve_api(&server, &store, |store, method, url, body| {
+    serve_api(&server, &store, &token, |store, method, url, body| {
         if (method, url) != (&Method::Post, "/op") {
             return None;
         }
@@ -358,7 +432,9 @@ mod tests {
         let path = fresh_project_file(port);
         let store = MemoryStore::new(test_project(), path.clone());
         let server = Server::http(("127.0.0.1", port)).expect("bind");
-        std::thread::spawn(move || serve_api(&server, &store, |_, _, _, _| None));
+        let token = generate_token().unwrap();
+        write_token_file(&path, &token).unwrap();
+        std::thread::spawn(move || serve_api(&server, &store, &token, |_, _, _, _| None));
         wait_for(port);
         path
     }
@@ -384,7 +460,21 @@ mod tests {
     /// Minimal hand-rolled HTTP/1.1 client -- no test-only dependency
     /// needed for requests this simple. Returns (status, body).
     fn http(port: u16, method: &str, path: &str, body: &str) -> (u16, String) {
-        http_with_headers(port, method, path, "Host: 127.0.0.1\r\n", body)
+        let headers = format!("Host: 127.0.0.1\r\nAuthorization: Bearer {}\r\n", token_for(port));
+        http_with_headers(port, method, path, &headers, body)
+    }
+
+    /// The token the server on `port` wrote for its owner.
+    fn token_for(port: u16) -> String {
+        let file = std::env::temp_dir()
+            .join(format!("dualcut-api-test-{port}/.dualcut-cache/{TOKEN_FILE}"));
+        for _ in 0..50 {
+            if let Ok(t) = std::fs::read_to_string(&file) {
+                return t;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("no token file at {}", file.display());
     }
 
     /// As `http`, with the caller's own header lines (each ending `\r\n`)
@@ -412,6 +502,52 @@ mod tests {
             .and_then(|s| s.parse().ok())
             .unwrap_or(0);
         (status, rest.to_string())
+    }
+
+    #[test]
+    fn caller_without_the_token_is_refused_and_cannot_replace_the_project() {
+        for (port, memory) in [(18491, false), (18492, true)] {
+            let path = if memory { spawn_memory_server(port) } else { spawn_server(port) };
+            let before = std::fs::read_to_string(&path).unwrap();
+            let mut edited = test_project();
+            edited.meta.title = "hijacked".into();
+            let token = token_for(port);
+            let bad = format!("Host: 127.0.0.1\r\nAuthorization: Bearer {}x\r\n", token);
+            for headers in [
+                "Host: 127.0.0.1\r\n",
+                bad.as_str(),
+                "Host: 127.0.0.1\r\nAuthorization: Basic abc\r\n",
+            ] {
+                let (status, body) =
+                    http_with_headers(port, "POST", "/project", headers, &edited.to_json());
+                assert_eq!(status, 401, "{body}");
+                let (status, body) = http_with_headers(port, "GET", "/project", headers, "");
+                assert_eq!(status, 401);
+                assert!(!body.contains("api-test"), "leaked project: {body}");
+            }
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+            let (status, _) = http(port, "GET", "/status", "");
+            assert_eq!(status, 200);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn token_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join("dualcut-api-token-mode");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = write_token_file(&dir.join("p.json"), "abc").unwrap();
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(generate_token().unwrap().len(), 64);
+    }
+
+    #[test]
+    fn authorization_refusal_wants_an_exact_bearer_token() {
+        assert!(authorization_refusal(Some("Bearer t0k"), "t0k").is_none());
+        assert!(authorization_refusal(Some("Bearer t0"), "t0k").is_some());
+        assert!(authorization_refusal(Some("t0k"), "t0k").is_some());
+        assert!(authorization_refusal(None, "t0k").is_some());
     }
 
     #[test]
@@ -579,15 +715,19 @@ mod tests {
     fn memory_store_failed_save_returns_500_and_keeps_serving() {
         let port = 18402;
         let path = spawn_memory_server(port);
+        // Removing the directory also removes the token file, so read it first.
+        let headers =
+            format!("Host: 127.0.0.1\r\nAuthorization: Bearer {}\r\n", token_for(port));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 
         let mut edited = test_project();
         edited.meta.title = "unsaved".into();
-        let (status, body) = http(port, "POST", "/project", &edited.to_json());
+        let (status, body) =
+            http_with_headers(port, "POST", "/project", &headers, &edited.to_json());
         assert_eq!(status, 500, "response body: {body}");
         assert!(body.contains(r#""error":"#));
 
-        let (status, body) = http(port, "GET", "/status", "");
+        let (status, body) = http_with_headers(port, "GET", "/status", &headers, "");
         assert_eq!(status, 200, "server should keep answering: {body}");
         assert!(body.contains(r#""project":"api-test""#), "held project must not change: {body}");
     }

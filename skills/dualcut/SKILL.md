@@ -67,11 +67,16 @@ Detach audio = set video `volume: 0` + add an `audio` clip with same src.
 
 While the app (or `serve`) has a project open:
 
+Every request needs the bearer token that the app (or `serve`) writes, on each
+start, to `.dualcut-cache/api-token` next to the project file. Without it the
+answer is `401`.
+
 ```sh
-curl localhost:7357/project                      # read document
-curl -X POST --data-binary @doc.json localhost:7357/project   # replace (validated)
-curl -X POST --data-binary @edit.ts localhost:7357/script     # run TypeScript
-curl localhost:7357/status
+AUTH="Authorization: Bearer $(cat .dualcut-cache/api-token)"   # run in the project folder
+curl -H "$AUTH" localhost:7357/project                      # read document
+curl -H "$AUTH" -X POST --data-binary @doc.json localhost:7357/project   # replace (validated)
+curl -H "$AUTH" -X POST --data-binary @edit.ts localhost:7357/script     # run TypeScript
+curl -H "$AUTH" localhost:7357/status
 ```
 
 Script contract (`edit.ts`):
@@ -90,7 +95,7 @@ hot-reloads, preserving playback position. Port: `DUALCUT_API_PORT` env
 
 ```sh
 cargo run --bin render -- myproject.json out.mp4    # or out.webm
-curl -X POST -d '{"out":"out.webm","profile":"webm"}' localhost:7357/render  # serve bin only
+curl -H "$AUTH" -X POST -d '{"out":"out.webm","profile":"webm"}' localhost:7357/render  # serve bin only
 ```
 
 ## Rules

@@ -38,11 +38,17 @@ The `preview` app serves `/op` but **not** `/render`; the `serve` bin serves
   `"'at' (seconds) required"`, `"clip is not a video clip"`.
 - Status codes: `200` success · `400` bad request (malformed/invalid body,
   unknown op, missing required param, clip not found, validation failed — the
-  file is left untouched) · `403` request from a web page (see below) ·
+  file is left untouched) · `401` missing or wrong token (see below) · `403` request from a web page (see below) ·
   `404` unknown route (`{"error":"not found"}`) ·
   `500` server error (project file unreadable on a read, or a write/render
   failed; the server keeps running) · `501` feature not compiled in (`/script`
   on a binary built without `scripting`).
+- **Token.** At start, the app and `serve` each write a random token to
+  `.dualcut-cache/api-token` beside the project file (mode 0600, new on every
+  start). Every request must send `Authorization: Bearer <token>`; otherwise
+  the answer is `401` `{"error":…}` and nothing is read or written. This keeps
+  out other accounts and sandboxed apps that share `127.0.0.1` but cannot read
+  the project folder. Example: `curl -H "Authorization: Bearer $(cat .dualcut-cache/api-token)" localhost:7357/status`.
 - A request with an `Origin` header gets `403`. A request with a `Host` name
   other than `localhost` also gets `403`; an IP address is accepted. Thus a web
   page cannot use the API through the browser. curl, scripts and agents send
