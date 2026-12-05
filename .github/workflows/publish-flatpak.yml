@@ -20,11 +20,16 @@ concurrency:
 
 jobs:
   publish:
-    uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@6c76230bdd69e19634d9c74d5e3edbd8eacadd9f # reviewed org workflow snapshot
+    uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@daff24a06ffa233d22b1882cc3bf0ecf8ce73b4b # reviewed org workflow snapshot
     with:
       app-id: org.tunaos.dualcut
       manifest-path: engine/build-aux/org.tunaos.dualcut.json
       repo-name: tuna-os/dualcut
+      # On a `v*` tag: the .flatpak bundles and `dualcut-<arch>.tar.gz` (the
+      # built /app tree) on the tag's release. FlatPark packages Dualcut from
+      # those tarballs (extra-data).
+      attach-bundles: true
+      app-tarball: dualcut
       generate-cargo-sources: true
       cargo-lock-path: engine/Cargo.lock
       cargo-sources-output: engine/build-aux/cargo-sources.json
