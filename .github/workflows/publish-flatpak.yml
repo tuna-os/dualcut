@@ -30,6 +30,7 @@ jobs:
       # those tarballs (extra-data).
       attach-bundles: true
       app-tarball: dualcut
+      flatpak-builder-image: gnome-51
       generate-cargo-sources: true
       cargo-lock-path: engine/Cargo.lock
       cargo-sources-output: engine/build-aux/cargo-sources.json
