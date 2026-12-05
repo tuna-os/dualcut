@@ -61,6 +61,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.28.0" date="2026-12-05">
+      <description>
+        <p>Built on the GNOME 51 runtime, with GStreamer Editing Services and the bundled GStreamer plugins at 1.28.6 to match it.</p>
+      </description>
+    </release>
     <release version="0.27.2" date="2026-11-17">
       <description>
         <p>Security fixes: the local agent API refuses requests from web pages (#266); media paths in a project file can no longer add pipeline elements (#280).</p>
