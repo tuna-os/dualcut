@@ -1,9 +1,12 @@
-name: Publish Flatpak (tuna-os remote)
+name: Publish Flatpak
 
 # Build/publish body lives in tuna-os/.github's reusable publish-flatpak.yml
 # (tunaos#1183 recommendation #2). This file just keeps dualcut's own
 # trigger policy and its one piece of real variance: generating offline
-# cargo sources before the flatpak-builder build.
+# cargo sources before the flatpak-builder build. A `v*` tag attaches the
+# bundles and /app tarballs to its release, which FlatPark repackages.
+# Nothing is pushed to GHCR or to the tuna-os Flatpak remote's index
+# (tunaos.org/flatpak), which TunaOS no longer uses.
 
 on:
   push:
@@ -34,7 +37,5 @@ jobs:
       generate-cargo-sources: true
       cargo-lock-path: engine/Cargo.lock
       cargo-sources-output: engine/build-aux/cargo-sources.json
-    # Pass only the secrets the called workflow declares and reads.
-    secrets:
-      FLATPAK_INDEX_DEPLOY_KEY: ${{ secrets.FLATPAK_INDEX_DEPLOY_KEY }}
-      FLATPAK_INDEX_TOKEN: ${{ secrets.FLATPAK_INDEX_TOKEN }}
+      # release-bundles runs with publish off (tuna-os/.github#416).
+      publish: false
