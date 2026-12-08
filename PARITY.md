@@ -1,5 +1,9 @@
 # Feature parity
 
+> **Deprecation notice:** Dualcut is in maintenance mode. New development has
+> moved to [shrimply](https://github.com/soirihiroka/shrimply). This matrix
+> stays for the record. See [DEPRECATED.md](DEPRECATED.md).
+
 Where Dualcut stands against mainstream editors (#28). Columns split
 the **GUI** (what a human can do in the app) from the **Backend** (what
 the document/engine/agent surface supports) because they intentionally

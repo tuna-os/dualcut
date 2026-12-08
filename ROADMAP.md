@@ -1,5 +1,10 @@
 # Dualcut roadmap
 
+> **Deprecation notice:** Dualcut is in maintenance mode. New development has
+> moved to [shrimply](https://github.com/soirihiroka/shrimply). Do not start
+> new feature work here. See [DEPRECATED.md](DEPRECATED.md). The Beta gate
+> below waits until a maintainer re-activates it.
+
 Dualcut is a native GNOME video editor built around one JSON project document.
 Humans can edit in the GTK interface while scripts and agents use the same
 document through TypeScript, HTTP, or direct file edits.
