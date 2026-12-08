@@ -1,5 +1,9 @@
 # Editing dualcut projects (for agents)
 
+> **Deprecation notice:** Dualcut is in maintenance mode. New development has
+> moved to [shrimply](https://github.com/soirihiroka/shrimply). Do not start
+> new feature work here. See [DEPRECATED.md](DEPRECATED.md).
+
 The entire video is one declarative JSON document (`*.json` project
 file). Everything below describes that document and the surfaces for
 editing it. Domain glossary: CONTEXT.md. Types: engine/schema/.
