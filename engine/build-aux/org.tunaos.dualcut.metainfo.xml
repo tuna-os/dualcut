@@ -63,6 +63,7 @@
   <releases>
     <release version="0.28.0" date="2026-12-05">
       <description>
+        <p>Security fixes: the local agent API needs a token (#297); app messages show outside text as plain text (#314); a small project file can no longer hang or exhaust the app (#312, #326).</p>
         <p>Built on the GNOME 51 runtime, with GStreamer Editing Services and the bundled GStreamer plugins at 1.28.6 to match it.</p>
       </description>
     </release>
