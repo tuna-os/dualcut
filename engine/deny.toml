@@ -39,4 +39,15 @@ ignore = [
     # entry stands. Also, deno_crypto calls this crate for X25519 alone, and
     # the advisory clears the x-only multiplication that X25519 uses.
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek via rustyscript; fix needs a rustyscript release; the AVX-512 backend is nightly-only in 4.1.3 and every build here uses stable; re-check 2027-05-01" },
+    # serde_json 1.0.143. The fixes are 1.0.156 (RUSTSEC-2026-0659) and
+    # 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). Both need serde_core
+    # ^1.0.220, and Cargo.toml pins serde =1.0.219 because serde >= 1.0.227
+    # removed the `__private` module that swc_common 9.2.0 (rustyscript)
+    # imports; see renovate.json. Lift this with the serde pin. Exposure: the
+    # engine never uses RawValue (0649), and it keeps serde_json's default
+    # recursion limit (no unbounded_depth), which bounds the stack use of
+    # 0650; 0659 changes an error message only.
+    { id = "RUSTSEC-2026-0649", reason = "serde_json fix needs serde_core >=1.0.220, blocked by the serde =1.0.219 pin (swc_common); RawValue unused; re-check 2027-01-15" },
+    { id = "RUSTSEC-2026-0650", reason = "serde_json fix needs serde_core >=1.0.220, blocked by the serde =1.0.219 pin (swc_common); default recursion limit kept; re-check 2027-01-15" },
+    { id = "RUSTSEC-2026-0659", reason = "serde_json fix needs serde_core >=1.0.220, blocked by the serde =1.0.219 pin (swc_common); error text only; re-check 2027-01-15" },
 ]
