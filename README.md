@@ -34,9 +34,6 @@ planned. TunaOS no longer uses its old `tuna-os` Flatpak remote
 If you installed Dualcut from the old `tuna-os` remote, that install gets no more
 updates. Install the release bundle with the commands above.
 
-If you installed Dualcut from the old `tuna-os` remote, that install gets no more
-updates. Install the release bundle with the commands above.
-
 <!-- hive-contribute-plea: donated-compute appeal, keep in sync across repos -->
 ## Contribute compute — no code needed
 
