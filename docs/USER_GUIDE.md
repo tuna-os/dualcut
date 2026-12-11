@@ -2,7 +2,7 @@
 
 > **Deprecation notice:** Dualcut is in maintenance mode. New development has
 > moved to [shrimply](https://github.com/soirihiroka/shrimply). Releases stay
-> available for current projects. See [DEPRECATED.md](DEPRECATED.md).
+> available for current projects. See [DEPRECATED.md](../DEPRECATED.md).
 
 The `screenshots` workflow captures the images on this page from the
 real app with `scripts/walkthrough.sh` (the app's `DUALCUT_WALKTHROUGH`
