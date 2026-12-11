@@ -33,26 +33,50 @@ release currency is the immediate adoption priority.
 Tracking issue: [#108](https://github.com/tuna-os/dualcut/issues/108)
 
 Dualcut is ready to move from rewrite milestones to a verifiable product gate.
-The next release candidate should satisfy all of the following:
+The next release candidate should satisfy all of the following.
+
+Disposition key (added after the deprecation): **maintenance-still-wanted**
+means it fits maintenance mode and may be done by a maintainer;
+**superseded-by-deprecation** means it is no longer planned work here;
+**moved-to-shrimply** means the outcome now belongs to the successor project;
+**awaiting maintainer** means only a maintainer can decide. Nothing below is
+active work until a maintainer re-activates the gate.
 
 - [ ] Cut a maintenance release from a green `main`; record the version in
   AppStream metadata and release notes.
+  *Disposition: maintenance-still-wanted. Installed users still need current
+  fixes and security updates.*
 - [ ] Verify x86_64 and aarch64 bundles install and launch from GitHub Releases.
+  *Disposition: maintenance-still-wanted. Existing release artifacts stay
+  available per DEPRECATED.md, so they should keep working.*
 - [ ] List Dualcut on FlatPark (TunaOS no longer uses its `tuna-os` Flatpak
   remote) and verify the same commit installs from there on both
   architectures.
+  *Disposition: superseded-by-deprecation. A new distribution channel
+  contradicts maintenance mode. Awaiting maintainer to confirm.*
 - [ ] Run the documented walkthrough against the release artifacts and publish
   current screenshots.
+  *Disposition: awaiting maintainer. Walkthrough check may be kept for
+  maintenance; new screenshots are a promotion task.*
 - [ ] Triage every open user-facing issue into the Beta gate, a later horizon,
   or an explicit deferral.
+  *Disposition: awaiting maintainer. Triage targets (Beta gate, later horizon)
+  no longer apply; maintainer decides whether to close, defer, or port to
+  shrimply.*
 - [ ] Resolve or explicitly defer the four gaps listed in `PARITY.md`:
   keyframed speed ramps, richer caption-model management, freeform masks, and
   full color grading.
+  *Disposition: moved-to-shrimply. These are feature work; DEPRECATED.md says
+  to evaluate new features for porting to shrimply.*
 - [ ] Recruit at least five early users outside the core maintainer/agent loop;
   capture install outcome, first export outcome, crash reports, and the three
   most common workflow blockers.
+  *Disposition: superseded-by-deprecation. Growing a user cohort for a
+  deprecated project is not planned.*
 - [ ] Publish a Beta decision note summarizing the evidence above, supported
   architectures, known limitations, and the next review date.
+  *Disposition: awaiting maintainer. Depends on whether the Beta gate is ever
+  re-activated; a deprecation or end-of-life note may replace it.*
 
 The Beta label should describe evidence, not feature completeness. A release is
 Beta-ready when both install paths are current and reproducible, the primary
