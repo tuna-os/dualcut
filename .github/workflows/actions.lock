@@ -28,7 +28,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'swatinem/rust-cache@v2.9.3'
-    '.github/workflows/ste.yml': []
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
