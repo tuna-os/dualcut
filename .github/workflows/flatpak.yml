@@ -110,9 +110,11 @@ jobs:
             python3-pillow xz gh
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: Swatinem/rust-cache@v2.9.3 # zizmor: ignore[cache-poisoning] lookup-only would drop the build cache, tag pushes only
+      - uses: Swatinem/rust-cache@v2.9.3 # zizmor: ignore[cache-poisoning] this job runs on tag pushes only, so the cache must be saved here
         with:
           workspaces: engine
+          shared-key: flatpak-user-guide
+          cache-on-failure: false
 
       - name: Build preview binary
         working-directory: engine

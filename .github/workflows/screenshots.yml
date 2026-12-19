@@ -84,6 +84,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: engine
+          shared-key: screenshots
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: false
 
       # Clear the committed images BEFORE the build, not after. If the build
       # fails, the capture step is skipped and an unconditional upload would
