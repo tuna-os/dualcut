@@ -6,6 +6,7 @@ workflows:
     '.github/workflows/actions-security.yml':
         - 'actions/checkout@v7.0.1'
         - 'zizmorcore/zizmor-action@v0.9.2'
+    '.github/workflows/cache-usage.yml': []
     '.github/workflows/cargo-deny.yml':
         - 'actions/checkout@v7.0.1'
         - 'embarkstudios/cargo-deny-action@v2.1.5'

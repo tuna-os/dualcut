@@ -1,0 +1,43 @@
+# Report-only. Exists to measure #351 (Actions cache usage before and after
+# #352). Dispatch it now and again in about two weeks to compare. Read-only.
+name: Cache usage report
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  actions: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report Actions cache usage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          out="$(mktemp)"
+          {
+            echo "## Actions cache usage"
+            echo
+            gh api "repos/$GH_REPO/actions/cache/usage" | jq -r '
+              "- active_caches_count: \(.active_caches_count)",
+              "- active_caches_size_in_bytes: \(.active_caches_size_in_bytes) (\(.active_caches_size_in_bytes / 1e9 * 100 | round / 100) GB)"'
+            echo
+            echo "## Caches (largest first)"
+            echo
+            echo "| key | ref | size (MB) | created_at | last_accessed_at |"
+            echo "|---|---|---:|---|---|"
+            gh api --paginate "repos/$GH_REPO/actions/caches?per_page=100" \
+              | jq -rs '[.[].actions_caches[]] | sort_by(-.size_in_bytes)
+                  | (.[] | "| \(.key) | \(.ref) | \(.size_in_bytes / 1e6 * 10 | round / 10) | \(.created_at) | \(.last_accessed_at) |"),
+                    "",
+                    "Total: \(length) caches, \(map(.size_in_bytes) | add // 0 | . / 1e6 * 10 | round / 10) MB"'
+          } > "$out"
+          cat "$out"
+          cat "$out" >> "$GITHUB_STEP_SUMMARY"
