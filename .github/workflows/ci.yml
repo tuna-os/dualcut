@@ -55,6 +55,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: engine
+          shared-key: ci
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: false
 
       - name: Clippy (warnings are errors)
         working-directory: engine

@@ -113,6 +113,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3 # zizmor: ignore[cache-poisoning] lookup-only would drop the build cache, tag pushes only
         with:
           workspaces: engine
+          shared-key: flatpak-${{ matrix.arch }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: false
 
       - name: Build preview binary
         working-directory: engine
