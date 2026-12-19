@@ -40,7 +40,9 @@ The next release candidate should satisfy all of the following:
   AppStream metadata and release notes.
 - [x] Verify x86_64 and aarch64 bundles install and launch from GitHub Releases.
   Verified 2026-12-12 for v0.28.0: both bundles install with the README
-  commands and reach their first window; evidence in
+  commands and reach their first window
+  (aarch64 under qemu-user emulation, not native ARM). Evidence in
+  [docs/verification/v0.28.0](docs/verification/v0.28.0/README.md) and
   [#344](https://github.com/tuna-os/dualcut/issues/344).
 - [ ] List Dualcut on FlatPark (TunaOS no longer uses its `tuna-os` Flatpak
   remote) and verify the same commit installs from there on both
