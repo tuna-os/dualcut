@@ -38,6 +38,22 @@ mod tests {
         assert_survives_fuzz_sequence(include_str!("../../examples/demo-project.json"));
     }
 
+    /// Without serde_json's `float_roundtrip`, parsing is off by one ULP for
+    /// some large numbers, so a transition just under its scene's duration
+    /// could swap order after `to_json`/`from_json` and fail validation.
+    #[test]
+    fn near_equal_large_durations_survive_roundtrip() {
+        let mut v: serde_json::Value =
+            serde_json::from_str(include_str!("../../examples/demo-project.json")).unwrap();
+        let scene = &mut v["scenes"][1];
+        scene["duration"] = serde_json::from_str("2.0243157666569267e41").unwrap();
+        scene["transition"] =
+            serde_json::from_str(r#"{"duration":2.0243157666569263e41}"#).unwrap();
+        let json = v.to_string();
+        let p = Project::from_json(&json).expect("input is valid");
+        Project::from_json(&p.to_json()).expect("to_json output re-parses");
+    }
+
     #[test]
     fn parses_and_validates_demo() {
         let p = demo();
