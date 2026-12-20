@@ -26,6 +26,18 @@ mod tests {
         Project::from_json(include_str!("../../examples/demo-project.json")).unwrap()
     }
 
+    /// Fuzz target `project_from_json` asserts this for every parsed project.
+    fn assert_survives_fuzz_sequence(json: &str) {
+        let Ok(p) = Project::from_json(json) else { return };
+        let _ = (p.validate(), p.duration());
+        Project::from_json(&p.to_json()).expect("to_json output re-parses");
+    }
+
+    #[test]
+    fn demo_survives_fuzz_sequence() {
+        assert_survives_fuzz_sequence(include_str!("../../examples/demo-project.json"));
+    }
+
     #[test]
     fn parses_and_validates_demo() {
         let p = demo();

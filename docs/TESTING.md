@@ -29,6 +29,22 @@ module that owns the code. Run one module with a name filter:
 cd engine && cargo test --all-features document
 ```
 
+## Fuzzing
+
+`engine/fuzz/` is a [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) crate,
+kept out of the engine workspace. Its `project_from_json` target feeds arbitrary
+bytes to `Project::from_json` (untrusted JSON from the HTTP API and project
+files). Parsed projects also go through `validate()`, `duration()` and
+`to_json()`, and the output must parse again. The corpus is seeded from
+`examples/demo-project.json`. It needs nightly Rust and `cargo install cargo-fuzz`:
+
+```sh
+cd engine && cargo +nightly fuzz run project_from_json -- -max_total_time=60
+```
+
+A crash is saved in `engine/fuzz/artifacts/`. Fix the panic and add a regression
+test in `engine/src/document/`. CI does not run the fuzzer.
+
 ## Render smoke suite
 
 `tests/smoke.sh` renders real projects with the release `render` binary and
