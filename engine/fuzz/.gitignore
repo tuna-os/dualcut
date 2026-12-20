@@ -1,0 +1,7 @@
+target
+corpus/*
+!corpus/project_from_json/
+corpus/project_from_json/*
+!corpus/project_from_json/demo-project.json
+artifacts
+coverage
