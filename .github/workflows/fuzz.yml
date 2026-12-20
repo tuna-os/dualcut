@@ -33,9 +33,10 @@ jobs:
 
       - name: Install build dependencies + rustup
         run: |
-          dnf install -y -q rustup gcc clang-devel pkgconf-pkg-config \
+          dnf install -y -q rustup gcc gcc-c++ clang clang-devel pkgconf-pkg-config \
             gtk4-devel libadwaita-devel gstreamer1-devel \
             gstreamer1-plugins-base-devel gst-editing-services-devel
+          # libfuzzer-sys compiles libFuzzer's C++ sources, so g++ is required.
           rustup-init -y --default-toolchain nightly --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
