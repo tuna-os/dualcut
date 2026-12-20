@@ -43,6 +43,12 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
 
+      # cargo-fuzz has no --locked flag; fail here if the fuzz lockfile would
+      # need to change, so resolution stays pinned to what builds.
+      - name: Check fuzz lockfile is up to date
+        working-directory: engine/fuzz
+        run: cargo +nightly metadata --locked --format-version 1 > /dev/null
+
       - name: Fuzz Project::from_json for 60 s
         working-directory: engine
         run: cargo +nightly fuzz run project_from_json -- -max_total_time=60
