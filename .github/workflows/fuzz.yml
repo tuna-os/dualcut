@@ -41,7 +41,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Install cargo-fuzz
-        run: cargo install cargo-fuzz --locked
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
 
       # cargo-fuzz has no --locked flag; fail here if the fuzz lockfile would
       # need to change, so resolution stays pinned to what builds.
