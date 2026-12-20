@@ -24,6 +24,9 @@ workflows:
         - 'softprops/action-gh-release@v3.0.5'
         - 'swatinem/rust-cache@v2.9.3'
         - 'tuna-os/.github@main'
+    '.github/workflows/fuzz.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/publish-flatpak.yml': []
     '.github/workflows/screenshots.yml':
         - 'actions/checkout@v7.0.1'

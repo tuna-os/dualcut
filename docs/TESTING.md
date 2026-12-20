@@ -43,7 +43,10 @@ cd engine && cargo +nightly fuzz run project_from_json -- -max_total_time=60
 ```
 
 A crash is saved in `engine/fuzz/artifacts/`. Fix the panic and add a regression
-test in `engine/src/document/`. CI does not run the fuzzer.
+test in `engine/src/document/`. The `Fuzz` workflow (`.github/workflows/fuzz.yml`) runs the same 60 s command
+on pull requests that touch `engine/src/document/**`, `engine/fuzz/**` or the
+workflow, and on manual dispatch. On a crash it uploads `engine/fuzz/artifacts/`
+as the `fuzz-artifacts` artifact.
 
 ## Render smoke suite
 
